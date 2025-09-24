@@ -6,9 +6,13 @@ from passlib.context import CryptContext
 import jwt
 from datetime import datetime, timedelta
 from pydantic import BaseModel, EmailStr
+from fastapi.middleware.cors import CORSMiddleware   
 
 # Leer URL de base de datos desde variable de entorno
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:PCsTpUmDOZBIxrfBAjxnFcxGptdjqxDv@postgres.railway.internal:5432/railway")
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://postgres:PCsTpUmDOZBIxrfBAjxnFcxGptdjqxDv@postgres.railway.internal:5432/railway"
+)
 
 # Configuración de la base de datos
 engine = create_engine(DATABASE_URL)
@@ -27,11 +31,25 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 
+# ✅ Habilitar CORS
+origins = [
+    "https://fundacion-instituto-profesional-duoc-uc.github.io",  # tu GitHub Pages
+    "http://localhost:5500",  # opcional para pruebas locales
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,        # dominios permitidos
+    allow_credentials=True,
+    allow_methods=["*"],          # GET, POST, etc.
+    allow_headers=["*"],          # Authorization, Content-Type, etc.
+)
+
 # Contexto para hashing de contraseñas
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Configuración JWT
-SECRET_KEY = "du0c20andres"  # Cambia esta clave para producción y mantenla segura
+SECRET_KEY = "du0c20andres"  # 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
@@ -75,19 +93,16 @@ def is_allowed_email(email: str) -> bool:
 
 @app.post("/register")
 def register(user: UserCreate, db: Session = Depends(get_db)):
-    # validar dominio
     if not is_allowed_email(user.username):
         raise HTTPException(
             status_code=400,
             detail="El correo debe pertenecer a los dominios permitidos: @duocuc.cl, @duoc.cl, @profesor.duoc.cl"
         )
 
-    # validar unicidad
     db_user = db.query(User).filter(User.username == user.username).first()
     if db_user:
         raise HTTPException(status_code=400, detail="El correo ya está registrado")
 
-    # registrar
     hashed_password = get_password_hash(user.password)
     new_user = User(username=user.username, hashed_password=hashed_password)
     db.add(new_user)
