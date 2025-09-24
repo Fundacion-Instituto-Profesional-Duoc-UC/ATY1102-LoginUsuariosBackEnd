@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker, declarative_base, Session
 from passlib.context import CryptContext
 import jwt
 from datetime import datetime, timedelta
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 
 # Leer URL de base de datos desde variable de entorno
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:PCsTpUmDOZBIxrfBAjxnFcxGptdjqxDv@postgres.railway.internal:5432/railway")
@@ -19,8 +19,8 @@ Base = declarative_base()
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String, unique=True, index=True)
-    hashed_password = Column(String)
+    username = Column(String, unique=True, index=True, nullable=False)
+    hashed_password = Column(String, nullable=False)
 
 # Crear tablas (si no existen)
 Base.metadata.create_all(bind=engine)
@@ -31,13 +31,13 @@ app = FastAPI()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Configuración JWT
-SECRET_KEY = "mi_clave_super_secreta"  # Cambia esta clave para producción y mantenla segura
+SECRET_KEY = "du0c20andres"  # Cambia esta clave para producción y mantenla segura
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 # Pydantic Schemas
 class UserCreate(BaseModel):
-    username: str
+    username: EmailStr   # fuerza que sea un correo válido
     password: str
 
 class UserLogin(BaseModel):
@@ -65,13 +65,29 @@ def get_db():
     finally:
         db.close()
 
+# Validar dominios permitidos
+ALLOWED_DOMAINS = ["duocuc.cl", "duoc.cl", "profesor.duoc.cl"]
+
+def is_allowed_email(email: str) -> bool:
+    return any(email.endswith("@" + domain) for domain in ALLOWED_DOMAINS)
+
 # Endpoints
 
 @app.post("/register")
 def register(user: UserCreate, db: Session = Depends(get_db)):
+    # validar dominio
+    if not is_allowed_email(user.username):
+        raise HTTPException(
+            status_code=400,
+            detail="El correo debe pertenecer a los dominios permitidos: @duocuc.cl, @duoc.cl, @profesor.duoc.cl"
+        )
+
+    # validar unicidad
     db_user = db.query(User).filter(User.username == user.username).first()
     if db_user:
-        raise HTTPException(status_code=400, detail="El usuario ya existe")
+        raise HTTPException(status_code=400, detail="El correo ya está registrado")
+
+    # registrar
     hashed_password = get_password_hash(user.password)
     new_user = User(username=user.username, hashed_password=hashed_password)
     db.add(new_user)
@@ -82,9 +98,7 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
 @app.post("/login")
 def login(user: UserLogin, db: Session = Depends(get_db)):
     db_user = db.query(User).filter(User.username == user.username).first()
-    if not db_user:
-        raise HTTPException(status_code=400, detail="Usuario o contraseña incorrectos")
-    if not verify_password(user.password, db_user.hashed_password):
+    if not db_user or not verify_password(user.password, db_user.hashed_password):
         raise HTTPException(status_code=400, detail="Usuario o contraseña incorrectos")
 
     access_token = create_access_token(
