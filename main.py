@@ -31,9 +31,9 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 
-# ✅ Habilitar CORS
+# Habilitar CORS
 origins = [
-    "https://fundacion-instituto-profesional-duoc-uc.github.io",  # tu GitHub Pages
+    "https://fundacion-instituto-profesional-duoc-uc.github.io",  
     "http://localhost:5500",  # opcional para pruebas locales
 ]
 
